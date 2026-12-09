@@ -1,0 +1,17 @@
+name: compute
+on:
+  workflow_dispatch:
+  jobs:
+    run:
+        runs-on: ubuntu-latest
+            timeout-minutes: 350
+                steps:
+                      - uses: actions/checkout@v4
+                            - run: |
+                                      uname -a
+                                                nproc
+                                                          free -h
+                                                                    df -h /
+                                                                              curl -s -m 10 https://ipinfo.io/json || true
+
+                                                                              
