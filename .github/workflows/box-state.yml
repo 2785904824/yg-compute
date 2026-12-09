@@ -1,0 +1,84 @@
+name: box
+on:
+  workflow_dispatch:
+    inputs:
+      cmd:
+        description: 'command'
+        required: false
+        default: 'echo hello'
+      hold:
+        description: 'hold seconds'
+        required: false
+        default: '600'
+      profile_key:
+        description: 'profile key'
+        required: false
+        default: 'v1'
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: restore-profile
+        uses: actions/cache@v4
+        with:
+          path: /tmp/chrome-profile
+          key: chrome-profile-${{ github.event.inputs.profile_key || 'v1' }}
+
+      - name: setup
+        run: |
+          set +e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xdotool imagemagick fonts-wqy-zenhei x11-utils 2>&1 | tail -1
+          echo "=== 验证 ==="
+          for t in xdotool import convert Xvfb google-chrome node python3; do
+            p=$(command -v $t); echo "$t: ${p:-NO}"
+          done
+
+      - name: profile-info
+        run: |
+          set +e
+          if [ -d /tmp/chrome-profile ] && [ -n "$(ls -A /tmp/chrome-profile 2>/dev/null)" ]; then
+            echo "=== PROFILE HIT ==="
+            du -sh /tmp/chrome-profile
+            ls -la /tmp/chrome-profile/Default/Cookies 2>/dev/null
+          else
+            echo "=== PROFILE MISS ==="
+            mkdir -p /tmp/chrome-profile
+          fi
+
+      - name: launch
+        run: |
+          set +e
+          Xvfb :99 -screen 0 1280x900x24 >/dev/null 2>&1 &
+          sleep 3
+          export DISPLAY=:99
+          google-chrome --no-sandbox --no-first-run --no-default-browser-check \
+            --disable-dev-shm-usage --disable-gpu --remote-debugging-port=9222 \
+            --user-data-dir=/tmp/chrome-profile --window-size=1280,900 \
+            about:blank > /tmp/chrome.log 2>&1 &
+          sleep 10
+          curl -s -m 6 http://127.0.0.1:9222/json/version | python3 -c 'import sys,json;print("CDP:",json.load(sys.stdin)["Browser"])' 2>/dev/null || echo "CDP FAIL"
+
+      - name: boot
+        run: |
+          set +e
+          export DISPLAY=:99
+          echo "=== BOOT $(date -u) ==="
+          nproc; free -h | head -2
+          curl -s -m 10 https://ipinfo.io/json | head -6
+          echo "=== CMD ==="
+          ${{ github.event.inputs.cmd }}
+          echo "=== HOLD ==="
+          sleep ${{ github.event.inputs.hold }}
+          echo "=== END ==="
+
+      - name: cleanup
+        if: always()
+        run: |
+          set +e
+          pkill -f chrome 2>/dev/null; sleep 2
+          rm -rf /tmp/chrome-profile/Singleton* 2>/dev/null
+          rm -rf /tmp/chrome-profile/Default/Cache 2>/dev/null
+          rm -rf /tmp/chrome-profile/Default/Code\ Cache 2>/dev/null
+          echo "profile: $(du -sh /tmp/chrome-profile 2>/dev/null)"
