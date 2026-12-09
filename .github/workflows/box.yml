@@ -1,0 +1,19 @@
+name: box
+on:
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: boot
+        run: |
+          echo BOX_STARTED
+          uname -a
+          nproc
+          free -h
+          for i in $(seq 1 360); do
+            echo "tick $i $(date -u +%H:%M:%S)"
+            sleep 10
+          done
+          echo BOX_ENDED
